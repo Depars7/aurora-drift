@@ -1,5 +1,3 @@
-// The scan pulse: hold X, a ring expands from the ship, and nearby anomalies
-// fill with progress. Scanning costs fuel, so every pulse is a small decision.
 // Aurora Drift — survey/scan.js
 import { CONFIG } from '../core/config.js';
 import { sfxPing } from '../core/audio.js';
@@ -45,14 +43,13 @@ export function tickScan(state, dt) {
     scan.cooldown = 0.35;
   }
   const done = [];
-  const rate = CONFIG.scanRate * (state.upgrades.includes('scanner') ? 1.5 : 1);
+  const doneHere = state.system.anomalies.filter((a) => a.discovered).length;
+  const rate = CONFIG.scanRate * (state.upgrades.includes('scanner') ? 1.5 : 1) * (doneHere === 0 ? 2 : 1);
   for (const a of state.system.anomalies) {
     if (a.discovered) continue;
-    if (a.hidden && !state.upgrades.includes('scanner')) continue; // Deep Scanner reveals them
+    if (a.hidden && !state.upgrades.includes('scanner')) continue;
     const d = Math.hypot(state.ship.x - a.x, state.ship.y - a.y);
     if (d >= scan.maxRadius) continue;
-    // progress only while the ring front passes over the anomaly (the band):
-    // the player must stay near and pulse repeatedly — scanning takes time.
     const band = Math.abs(d - scan.radius);
     if (band < 70) {
       const closeness = 1 - band / 70;

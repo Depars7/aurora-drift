@@ -1,20 +1,20 @@
-// The world renderer: starfield, nebula, star, planets, anomalies, rocks,
-// station, ship + thrust, trajectory dots, scan pulse, particles.
+// The world renderer (no HUD — hud.js draws that).
 // Aurora Drift — render/render.js
 import { CONFIG } from '../core/config.js';
+import { UI } from '../ui/draw.js';
 import { paintPlanet } from './planetPaint.js';
 import { starfieldFor } from './starfield.js';
 import { drawNebula } from './nebula.js';
+import { drawAurora } from '../world/aurora.js';
+import { drawHazardFx } from '../world/hazards.js';
 import { predictTrajectory } from '../flight/trajectory.js';
 import { fuelRangePx } from '../flight/fuel.js';
 
-/** Draw the whole world view (no HUD — hud.js draws that). */
 export function drawWorld(g, state) {
   const W = CONFIG.viewW, H = CONFIG.viewH;
   const cam = state.camera;
   const sys = state.system;
 
-  // deep space background
   const bg = g.createLinearGradient(0, 0, 0, H);
   bg.addColorStop(0, '#0a1620');
   bg.addColorStop(0.5, '#0d1f2a');
@@ -22,18 +22,19 @@ export function drawWorld(g, state) {
   g.fillStyle = bg;
   g.fillRect(0, 0, W, H);
 
-  // parallax starfield (two layers move with the camera, one fixed)
+  // parallax starfield
   const sf = starfieldFor(state.seed, state.systemIndex);
   drawStarsLayer(g, sf.layers[0], cam, 0.12, W, H);
   drawStarsLayer(g, sf.layers[1], cam, 0.25, W, H);
 
-  // nebula wash
   drawNebula(g, state.nebulaBlobs, sys.nebula, cam, W, H);
   drawStarsLayer(g, sf.layers[2], cam, 0.45, W, H);
 
+  drawAurora(g, state); // sky curtain (all systems) + rideable veil (Veiled Reach)
+
   const toScreen = (x, y) => ({ x: x - cam.x + W / 2, y: y - cam.y + H / 2 });
 
-  // radiation zones (system 2)
+  // radiation zones
   for (const z of sys.radiation) {
     const s = toScreen(z.x, z.y);
     const grad = g.createRadialGradient(s.x, s.y, 0, s.x, s.y, z.r);
@@ -48,7 +49,7 @@ export function drawWorld(g, state) {
     g.setLineDash([]);
   }
 
-  // star (with glow)
+  // star
   const starS = toScreen(0, 0);
   const glow = g.createRadialGradient(starS.x, starS.y, 0, starS.x, starS.y, sys.star.radius * 2.4);
   glow.addColorStop(0, hexA(sys.star.glow, 0.5));
@@ -59,7 +60,7 @@ export function drawWorld(g, state) {
   g.fillStyle = sys.star.core;
   g.beginPath(); g.arc(starS.x, starS.y, sys.star.radius, 0, Math.PI * 2); g.fill();
 
-  // planets (pre-painted sprites, lit side faces the star)
+  // planets
   for (const p of sys.planets) {
     const s = toScreen(p.x, p.y);
     if (s.x < -p.radius * 2 || s.x > W + p.radius * 2 || s.y < -p.radius * 2 || s.y > H + p.radius * 2) continue;
@@ -67,7 +68,6 @@ export function drawWorld(g, state) {
     const sprite = paintPlanet(p, lightAngle);
     const size = sprite.width;
     g.drawImage(sprite, s.x - size / 2, s.y - size / 2);
-    // name label
     g.font = '12px Georgia, serif';
     g.textAlign = 'center';
     g.fillStyle = 'rgba(242,230,201,0.85)';
@@ -77,7 +77,7 @@ export function drawWorld(g, state) {
     g.fillText(p.label, s.x, s.y + p.radius + 32);
   }
 
-  // anomalies: shimmer markers + scan progress ring
+  // anomalies
   for (const a of sys.anomalies) {
     if (a.hidden && !state.upgrades.includes('scanner')) continue;
     const s = toScreen(a.x, a.y);
@@ -114,7 +114,6 @@ export function drawWorld(g, state) {
     }
   }
 
-  // asteroids
   for (const rock of sys.asteroids) {
     const s = toScreen(rock.x, rock.y);
     if (s.x < -30 || s.x > W + 30 || s.y < -30 || s.y > H + 30) continue;
@@ -136,7 +135,6 @@ export function drawWorld(g, state) {
     g.restore();
   }
 
-  // station
   if (sys.station) {
     const st = sys.station;
     const s = toScreen(st.x, st.y);
@@ -149,7 +147,7 @@ export function drawWorld(g, state) {
     }
   }
 
-  // nav target line + marker
+  // nav target
   if (state.navTarget && state.screen === 'playing') {
     const t = toScreen(state.navTarget.x, state.navTarget.y);
     g.setLineDash([5, 6]);
@@ -161,7 +159,7 @@ export function drawWorld(g, state) {
     g.beginPath(); g.arc(t.x, t.y, 9, 0, Math.PI * 2); g.stroke();
   }
 
-  // predicted trajectory (only while flying)
+  // trajectory dots
   if (state.screen === 'playing' || state.screen === 'starmap') {
     const pts = predictTrajectory(state, 24, 0.12, true);
     g.fillStyle = 'rgba(242,230,201,0.5)';
@@ -174,7 +172,7 @@ export function drawWorld(g, state) {
     g.globalAlpha = 1;
   }
 
-  // ship trail ribbon (drift feel)
+  // ship trail
   const trail = state.ship.trail;
   if (trail.length > 1) {
     g.strokeStyle = 'rgba(232,182,76,0.28)';
@@ -187,7 +185,7 @@ export function drawWorld(g, state) {
     g.stroke();
   }
 
-  // scan pulse ring
+  // scan pulse + arc
   if (state.scan.active) {
     const s = toScreen(state.ship.x, state.ship.y);
     g.strokeStyle = 'rgba(127,212,192,0.85)';
@@ -195,9 +193,18 @@ export function drawWorld(g, state) {
     g.beginPath(); g.arc(s.x, s.y, state.scan.radius, 0, Math.PI * 2); g.stroke();
     g.strokeStyle = 'rgba(127,212,192,0.25)';
     g.beginPath(); g.arc(s.x, s.y, Math.max(0, state.scan.radius - 14), 0, Math.PI * 2); g.stroke();
+    const target = state.system.anomalies.find((a) => !a.discovered && a.progress > 0);
+    if (target) {
+      g.strokeStyle = UI.teal;
+      g.lineWidth = 5;
+      g.beginPath(); g.arc(s.x, s.y, 36, -Math.PI / 2, -Math.PI / 2 + target.progress * Math.PI * 2); g.stroke();
+      g.font = 'bold 13px Georgia, serif';
+      g.textAlign = 'center';
+      g.fillStyle = UI.teal;
+      g.fillText(`${Math.floor(target.progress * 100)}%`, s.x, s.y - 46);
+    }
   }
 
-  // particles
   for (const p of state.particles) {
     const s = toScreen(p.x, p.y);
     g.globalAlpha = Math.max(0, p.life / p.maxLife);
@@ -206,10 +213,9 @@ export function drawWorld(g, state) {
   }
   g.globalAlpha = 1;
 
-  // the ship itself
   drawShip(g, toScreen(state.ship.x, state.ship.y), state.ship);
 
-  // fuel-range ring (faint, in-world) when the map is open it is drawn there instead
+  // fuel-range ring
   if (state.showRange) {
     const s = toScreen(state.ship.x, state.ship.y);
     g.setLineDash([8, 8]);
@@ -218,6 +224,8 @@ export function drawWorld(g, state) {
     g.beginPath(); g.arc(s.x, s.y, fuelRangePx(state), 0, Math.PI * 2); g.stroke();
     g.setLineDash([]);
   }
+
+  drawHazardFx(g, state); // radiation vignette / flare flash, last
 }
 
 function drawStarsLayer(g, layer, cam, factor, W, H) {
@@ -233,7 +241,6 @@ function drawStarsLayer(g, layer, cam, factor, W, H) {
 function drawStation(g, x, y, st, t) {
   g.save();
   g.translate(x, y);
-  // rotating ring
   g.rotate(t * 0.15);
   g.strokeStyle = '#c9a86a';
   g.lineWidth = 3;
@@ -244,24 +251,22 @@ function drawStation(g, x, y, st, t) {
     g.beginPath(); g.arc(Math.cos(a) * 34, Math.sin(a) * 34, 5, 0, Math.PI * 2); g.fill();
   }
   g.rotate(-t * 0.15);
-  // hub
   g.fillStyle = '#f2e6c9';
   g.beginPath(); g.arc(0, 0, 16, 0, Math.PI * 2); g.fill();
   g.fillStyle = '#2a2118';
   g.beginPath(); g.arc(0, 0, 8, 0, Math.PI * 2); g.fill();
-  // dock lights
   g.fillStyle = '#7fd4c0';
   g.beginPath(); g.arc(0, -16, 2.5, 0, Math.PI * 2); g.fill();
   g.beginPath(); g.arc(0, 16, 2.5, 0, Math.PI * 2); g.fill();
   g.restore();
 }
 
-/** The surveyor: a distinctive silhouette — dart hull, solar wings, survey dish. */
+/** The surveyor ship. */
 function drawShip(g, s, ship) {
   g.save();
   g.translate(s.x, s.y);
   g.rotate(ship.angle + Math.PI / 2);
-  // thrust flame
+  g.scale(1.35, 1.35); // bigger on screen (cosmetic; collision uses its own radius)
   if (ship.thrusting) {
     const fl = 16 + Math.random() * 10;
     const grad = g.createLinearGradient(0, 10, 0, 10 + fl);
@@ -273,7 +278,6 @@ function drawShip(g, s, ship) {
     g.moveTo(-5, 10); g.lineTo(0, 10 + fl); g.lineTo(5, 10);
     g.closePath(); g.fill();
   }
-  // solar wings
   g.fillStyle = '#3a6a8a';
   g.fillRect(-22, -2, 12, 5);
   g.fillRect(10, -2, 12, 5);
@@ -281,11 +285,9 @@ function drawShip(g, s, ship) {
   g.lineWidth = 1;
   g.strokeRect(-22, -2, 12, 5);
   g.strokeRect(10, -2, 12, 5);
-  // survey dish
   g.strokeStyle = '#e8b64c';
   g.lineWidth = 2;
   g.beginPath(); g.arc(-14, -8, 5, Math.PI, Math.PI * 2); g.stroke();
-  // hull: dart with gold trim
   g.fillStyle = '#f2e6c9';
   g.beginPath();
   g.moveTo(0, -16); g.lineTo(8, 10); g.lineTo(3, 6); g.lineTo(-3, 6); g.lineTo(-8, 10);
@@ -293,7 +295,6 @@ function drawShip(g, s, ship) {
   g.strokeStyle = '#c9a86a';
   g.lineWidth = 1.5;
   g.stroke();
-  // cockpit
   g.fillStyle = '#1d4e5f';
   g.beginPath(); g.arc(0, -6, 3.5, 0, Math.PI * 2); g.fill();
   g.restore();

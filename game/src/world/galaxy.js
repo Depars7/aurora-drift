@@ -6,7 +6,7 @@ import { makeStarSystem } from './starSystem.js';
 import { makeStation } from './station.js';
 import { CONFIG } from '../core/config.js';
 
-/** Jump lanes: from system, to system, discoveries needed, fuel cost. */
+// Jump lanes: from/to, need, fuel.
 export const LANES = [
   { from: 0, to: 1, need: CONFIG.lane2Need, fuel: CONFIG.jumpFuel, name: 'Ember Lane' },
   { from: 1, to: 2, need: CONFIG.lane3Need, fuel: CONFIG.jumpFuel, name: 'Veil Lane' },
@@ -15,19 +15,15 @@ export const LANES = [
   { from: 2, to: 1, need: 0, fuel: CONFIG.jumpFuel, name: 'Ember Lane' },
 ];
 
-/** Build the whole galaxy deterministically from one seed. */
+// Build the whole galaxy from one seed.
 export function makeGalaxy(seed) {
   const names = nameSet(seed);
   const systems = [0, 1, 2].map((i) => makeStarSystem(seed, i, names));
-  // Stations: home base in system 0, outpost in system 1.
+  // Stations: home base sys 0, outposts sys 1-2.
   systems[0].station = makeStation('Port Aurora', 420, -260, 'home');
   systems[1].station = makeStation('Ember Relay', -520, 300, 'outpost');
-  // Milestone unlocks, by discovery count (checked in survey/discovery.js):
-  //  - 2nd discovery opens the Ember Lane (already gated by LANES)
-  //  - 4th discovery grants the Deep Scanner (hidden anomalies appear)
-  //  - 6th discovery opens the Veil Lane
-  //  - 9th discovery grants the Sling Drive (gravity assist boost)
-  // Hidden anomalies: one extra per system, invisible until Deep Scanner.
+  systems[2].station = makeStation('Veil Anchorage', 350, -350, 'outpost');
+  // Milestones: Ember Lane 2, Deep Scanner 4, Veil Lane 6, Sling Drive 9; one hidden anomaly per system.
   const rng = makeRng(seed ^ 0x51f15e);
   systems.forEach((sys, si) => {
     const planet = sys.planets[si % sys.planets.length];
@@ -48,7 +44,7 @@ export function makeGalaxy(seed) {
   return { seed, systems, names };
 }
 
-/** Lanes the player can use right now (discovery count + fuel). */
+// Lanes usable now (discovery count + fuel).
 export function openLanes(galaxy, discoveredCount, fuel) {
   return LANES.map((lane) => ({
     ...lane,
@@ -57,5 +53,5 @@ export function openLanes(galaxy, discoveredCount, fuel) {
   }));
 }
 
-/** Total anomalies across the galaxy (12 visible + 3 hidden = 15; Atlas counts 12). */
+// Atlas counts 12 of 15 anomalies.
 export function atlasTotal() { return CONFIG.atlasTotal; }

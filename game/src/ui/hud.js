@@ -1,4 +1,4 @@
-// The HUD: fuel/hull/time, resources, Atlas, objective, journal, prompts.
+// The HUD.
 // Aurora Drift — ui/hud.js
 import { UI, glassPanel, bar } from './draw.js';
 import { clockLabel } from '../core/time.js';
@@ -8,34 +8,44 @@ import { atlasCount } from '../progress/atlas.js';
 import { CONFIG } from '../core/config.js';
 import { fuelMax, hullMax } from '../flight/ship.js';
 
-/** Draw the full HUD over the world view. */
 export function drawHud(g, state) {
   const W = 1280, H = 720;
   const ship = state.ship;
   const res = state.resources;
 
-  // --- top-left: ship status ---
-  glassPanel(g, 14, 12, 300, 96);
+  glassPanel(g, 14, 12, 300, 112);
   g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  g.fillStyle = UI.gold;
+  g.font = 'bold 13px Georgia, serif';
+  g.fillText('A U R O R A   D R I F T', 26, 32);
   g.fillStyle = UI.parchment;
   g.font = 'bold 15px Georgia, serif';
-  g.fillText(state.system.name.toUpperCase(), 26, 34);
+  g.fillText(state.system.name.toUpperCase(), 26, 50);
   g.font = '12px Georgia, serif';
   g.fillStyle = UI.gold;
-  g.fillText(clockLabel(state.clock), 26, 52);
-  // fuel
+  const clockTxt = clockLabel(state.clock);
+  g.fillText(clockTxt, 26, 68);
+  const clockW = g.measureText(clockTxt).width;
+  const dl = state.deadline;
+  const dlSol = typeof dl === 'number' ? dl : (dl && typeof dl.sol === 'number' ? dl.sol : null);
+  if (dlSol !== null) {
+    const left = Math.max(0, dlSol - state.clock.sol);
+    g.font = '11px Georgia, serif';
+    let dlTxt = `RETURN BY SOL ${dlSol} · ${left} SOL${left === 1 ? '' : 'S'} LEFT`;
+    if (g.measureText(dlTxt).width > 300 - 26 - clockW - 22) dlTxt = `SOL ${dlSol} · ${left} LEFT`;
+    g.fillStyle = left <= 1 ? UI.red : UI.gold;
+    g.fillText(dlTxt, 26 + clockW + 10, 68);
+  }
   g.fillStyle = UI.parchment; g.font = 'bold 11px Georgia, serif';
-  g.fillText('FUEL', 26, 72);
-  bar(g, 70, 62, 150, 10, ship.fuel / fuelMax(state), ship.fuel < 20 ? UI.red : UI.gold);
+  g.fillText('FUEL', 26, 88);
+  bar(g, 70, 78, 150, 10, ship.fuel / fuelMax(state), ship.fuel < 20 ? UI.red : UI.gold);
   g.fillStyle = UI.parchment;
-  g.fillText(`${Math.floor(ship.fuel)}`, 228, 72);
-  // hull
-  g.fillText('HULL', 26, 92);
-  bar(g, 70, 82, 150, 10, ship.hull / hullMax(state), ship.hull < 35 ? UI.red : UI.green);
-  g.fillText(`${Math.floor(ship.hull)}`, 228, 92);
+  g.fillText(`${Math.floor(ship.fuel)}`, 228, 88);
+  g.fillText('HULL', 26, 106);
+  bar(g, 70, 96, 150, 10, ship.hull / hullMax(state), ship.hull < 35 ? UI.red : UI.green);
+  g.fillText(`${Math.floor(ship.hull)}`, 228, 106);
 
-  // --- top-right: resources + atlas ---
-  glassPanel(g, W - 314, 12, 300, 96);
+  glassPanel(g, W - 314, 12, 300, 112);
   g.textAlign = 'left';
   g.fillStyle = UI.gold; g.font = 'bold 13px Georgia, serif';
   g.fillText('CARGO', W - 302, 34);
@@ -45,8 +55,8 @@ export function drawHud(g, state) {
   g.fillText(`ATLAS  ${atlasCount(state)} / ${CONFIG.atlasTotal}`, W - 302, 80);
   g.fillStyle = UI.parchment; g.font = '11px Georgia, serif';
   g.fillText(`Relics ${state.atlas.relics} / 3`, W - 302, 97);
+  g.fillText(`UPGRADES ${state.upgrades.length}/5 — shop at Port Aurora`, W - 302, 112);
 
-  // --- objective ribbon (bottom-center) ---
   const obj = currentObjective(state);
   g.font = 'italic 14px Georgia, serif';
   const ow = g.measureText(obj).width + 36;
@@ -55,7 +65,6 @@ export function drawHud(g, state) {
   g.textAlign = 'center';
   g.fillText(obj, W / 2, H - 24);
 
-  // --- journal (bottom-left) ---
   const entries = recentLog(state, 3);
   if (entries.length) {
     glassPanel(g, 14, H - 44 - entries.length * 20 - 8, 420, entries.length * 20 + 14);
@@ -69,7 +78,6 @@ export function drawHud(g, state) {
     });
   }
 
-  // --- scan readout: the pulse is an action, show its progress ---
   if (state.scan && state.scan.active) {
     const target = state.system.anomalies.find((a) => !a.discovered && a.progress > 0);
     const pct = target ? Math.floor(target.progress * 100) : 0;
@@ -79,13 +87,13 @@ export function drawHud(g, state) {
     g.fillText(target ? `SCANNING — ${target.label}  ${pct}%` : 'SCANNING…', W / 2, 116);
   }
 
-  // --- controls hint (bottom-right, small) ---
-  g.textAlign = 'right';
-  g.font = '11px Georgia, serif';
-  g.fillStyle = 'rgba(242,230,201,0.6)';
-  g.fillText('W thrust · A/D steer · S brake · X scan · M map · E dock · P pause', W - 16, H - 52);
+  if (state.screen === 'playing' || state.screen === 'paused') {
+    g.textAlign = 'right';
+    g.font = '11px Georgia, serif';
+    g.fillStyle = 'rgba(242,230,201,0.6)';
+    g.fillText('W thrust · A/D steer · S brake · X scan · M map · E dock · L land · P pause', W - 16, 132);
+  }
 
-  // --- warnings ---
   if (ship.fuel < 20 && ship.fuel > 0) {
     const blink = Math.floor(state.playSeconds * 3) % 2 === 0;
     if (blink) {
@@ -113,7 +121,6 @@ export function drawHud(g, state) {
     g.fillText('☢ RADIATION — hull decaying', W / 2, 164);
   }
 
-  // --- dock prompt ---
   if (state.nearStation && state.screen === 'playing') {
     const st = state.system.station;
     const slow = Math.hypot(ship.vx, ship.vy) < 90;
@@ -124,7 +131,6 @@ export function drawHud(g, state) {
     g.fillText(slow ? `Press E to dock — ${st.name}` : `Slow down to dock — ${st.name}`, W / 2, H - 70);
   }
 
-  // --- stranded rescue prompt ---
   if (state.stranded && state.screen === 'playing') {
     glassPanel(g, W / 2 - 260, 180, 520, 64);
     g.font = 'bold 16px Georgia, serif';
@@ -136,7 +142,6 @@ export function drawHud(g, state) {
     g.fillText('Press R: emergency rescue to the nearest station (costs half your credits)', W / 2, 228);
   }
 
-  // --- toasts (top-center, under warnings) ---
   g.textAlign = 'center';
   state.toasts.forEach((t, i) => {
     g.globalAlpha = Math.min(1, t.t);
@@ -146,7 +151,6 @@ export function drawHud(g, state) {
   });
   g.globalAlpha = 1;
 
-  // --- tutorial card (first minutes of a new game) ---
   if (state.tutorial && !state.tutorial.done && state.screen === 'playing') {
     const step = state.tutorial.step;
     const steps = [

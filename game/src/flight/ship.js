@@ -1,6 +1,7 @@
 // The surveyor ship: position, velocity, thrust, drift, fuel and hull.
 // Aurora Drift — flight/ship.js
 import { CONFIG } from '../core/config.js';
+import { auroraSpeedMult } from '../world/aurora.js';
 import { clamp, angleDiff } from '../core/vec.js';
 
 export function createShip(x = 0, y = 0) {
@@ -65,11 +66,12 @@ export function stepShip(state, cmd, dt) {
   ship.vx *= drag;
   ship.vy *= drag;
 
-  // clamp speed
+  // clamp speed (the aurora veil raises the ceiling)
+  const topSpeed = CONFIG.maxSpeed * auroraSpeedMult(state);
   const sp = Math.hypot(ship.vx, ship.vy);
-  if (sp > CONFIG.maxSpeed) {
-    ship.vx = (ship.vx / sp) * CONFIG.maxSpeed;
-    ship.vy = (ship.vy / sp) * CONFIG.maxSpeed;
+  if (sp > topSpeed) {
+    ship.vx = (ship.vx / sp) * topSpeed;
+    ship.vy = (ship.vy / sp) * topSpeed;
   }
 
   ship.x += ship.vx * dt;

@@ -1,11 +1,10 @@
-// Cards & panels: the discovery moment and the station shop.
 // Aurora Drift — ui/cards.js
 import { UI, parchmentPanel, button, bar } from './draw.js';
 import { UPGRADES, ownedUpgrades } from '../progress/upgrades.js';
+import { paintAnomalySprite } from '../render/planetPaint.js';
 import { CONFIG } from '../core/config.js';
 
-/** The discovery moment: a painted card + journal entry. */
-export function drawDiscoveryCard(g, state) {
+/** The discovery moment: a painted card + journal entry. */export function drawDiscoveryCard(g, state) {
   const d = state.lastDiscovery;
   if (!d) return;
   const a = d.anomaly;
@@ -17,41 +16,21 @@ export function drawDiscoveryCard(g, state) {
   const pw = 560, ph = 470, px = (W - pw) / 2, py = (H - ph) / 2;
   parchmentPanel(g, px, py, pw, ph);
 
-  // painted medallion: the anomaly as a small watercolour disc
   const cx = W / 2, cy = py + 92;
-  const colors = { derelict: '#b0713c', signal: '#7fd4c0', ruin: '#c9a86a', bloom: '#8ab84a', monolith: '#3a2a4e', cache: '#e8b64c', vent: '#8ab8e8', choir: '#c98aff', relic: '#ffd76a', husk: '#8a7a5a', beacon: '#e86a5a', garden: '#7fd4c0' };
-  const col = colors[a.type] || '#e8b64c';
-  const grad = g.createRadialGradient(cx - 18, cy - 18, 6, cx, cy, 58);
-  grad.addColorStop(0, '#fff6dd');
-  grad.addColorStop(0.4, col);
-  grad.addColorStop(1, '#2a2118');
-  g.fillStyle = grad;
-  g.beginPath(); g.arc(cx, cy, 58, 0, Math.PI * 2); g.fill();
+  const sprite = paintAnomalySprite(a.type, a.seed);
+  g.save();
+  g.beginPath(); g.arc(cx, cy, 64, 0, Math.PI * 2); g.clip();
+  const glow = g.createRadialGradient(cx, cy, 6, cx, cy, 64);
+  glow.addColorStop(0, 'rgba(232,182,76,0.5)');
+  glow.addColorStop(0.6, 'rgba(20,36,46,0.9)');
+  glow.addColorStop(1, '#14242e');
+  g.fillStyle = glow; g.fillRect(cx - 64, cy - 64, 128, 128);
+  g.drawImage(sprite, cx - 64, cy - 64, 128, 128);
+  g.restore();
   g.strokeStyle = UI.goldDim; g.lineWidth = 2;
-  g.beginPath(); g.arc(cx, cy, 58, 0, Math.PI * 2); g.stroke();
+  g.beginPath(); g.arc(cx, cy, 64, 0, Math.PI * 2); g.stroke();
   g.strokeStyle = 'rgba(255,246,221,0.8)';
-  g.beginPath(); g.arc(cx, cy, 66, 0, Math.PI * 2); g.stroke();
-
-  // silhouette of the thing itself, by family — the card shows the find, not a ball
-  const family = { derelict: 'rect', ruin: 'rect', monolith: 'rect', husk: 'rect', cache: 'diamond', relic: 'diamond', beacon: 'diamond', bloom: 'circles', garden: 'circles', vent: 'circles', choir: 'circles', signal: 'waves' }[a.type] || 'diamond';
-  g.fillStyle = 'rgba(255,246,221,0.9)';
-  g.strokeStyle = 'rgba(255,246,221,0.9)';
-  g.lineWidth = 3;
-  if (family === 'rect') {
-    g.fillRect(cx - 12, cy - 30, 24, 60);
-    g.fillRect(cx + 16, cy - 12, 12, 30);
-  } else if (family === 'diamond') {
-    g.beginPath(); g.moveTo(cx, cy - 32); g.lineTo(cx + 24, cy); g.lineTo(cx, cy + 32); g.lineTo(cx - 24, cy); g.closePath(); g.fill();
-  } else if (family === 'circles') {
-    g.beginPath(); g.arc(cx - 16, cy + 8, 12, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.arc(cx + 14, cy + 10, 10, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.arc(cx, cy - 16, 13, 0, Math.PI * 2); g.fill();
-  } else { // waves: a signal rippling outward
-    for (let r = 10; r <= 30; r += 10) {
-      g.beginPath(); g.arc(cx, cy, r, -0.6, 0.6); g.stroke();
-    }
-    g.beginPath(); g.arc(cx, cy, 5, 0, Math.PI * 2); g.fill();
-  }
+  g.beginPath(); g.arc(cx, cy, 72, 0, Math.PI * 2); g.stroke();
 
   g.textAlign = 'center';
   g.fillStyle = UI.goldDim;
@@ -64,12 +43,10 @@ export function drawDiscoveryCard(g, state) {
   g.fillStyle = UI.inkSoft;
   g.fillText(a.name, cx, py + 228);
 
-  // blurb, wrapped
   g.font = '14px Georgia, serif';
   g.fillStyle = UI.ink;
   wrapText(g, a.blurb, cx, py + 258, pw - 120, 20);
 
-  // rewards
   const parts = [];
   if (a.reward.credits) parts.push(`+${a.reward.credits} credits`);
   if (a.reward.ore) parts.push(`+${a.reward.ore} ore`);
@@ -85,7 +62,7 @@ export function drawDiscoveryCard(g, state) {
   }
   g.font = '13px Georgia, serif';
   g.fillStyle = UI.inkSoft;
-  g.fillText(`Atlas ${d.count} / ${d.atlasTotal} discoveries`, cx, py + 384);
+  g.fillText(`Atlas ${Math.min(d.count, d.atlasTotal)} / ${d.atlasTotal} discoveries`, cx, py + 384);
 
   button(g, state, cx - 90, py + ph - 58, 180, 40, 'Continue  ⏎', { action: 'close-discovery' });
   g.restore();
@@ -132,7 +109,6 @@ export function drawStationPanel(g, state) {
   g.fillText(`Credits ⬡ ${res.credits}    Ore ${res.ore}    Data ${res.data}`, px + 30, y);
   y += 30;
 
-  // services row
   const services = [
     { action: 'refuel', label: `Refuel (${Math.ceil((state.ship.fuelMax - state.ship.fuel) * CONFIG.refuelPrice)}⬡)`, disabled: state.ship.fuel >= state.ship.fuelMax || res.credits < 1 },
     { action: 'repair', label: `Repair hull (${Math.ceil((state.ship.hullMax - state.ship.hull) * CONFIG.repairPrice)}⬡)`, disabled: state.ship.hull >= state.ship.hullMax || res.credits < 1 },

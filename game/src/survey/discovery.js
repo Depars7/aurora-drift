@@ -1,4 +1,3 @@
-// Discoveries: what happens the moment a scan completes — the "discovery moment".
 // Aurora Drift — survey/discovery.js
 import { CONFIG } from '../core/config.js';
 import { sfxDiscovery } from '../core/audio.js';
@@ -11,10 +10,7 @@ export function milestoneFor(count) {
   return null;
 }
 
-/**
- * Complete a discovery: mark it, pay rewards, log it, open the discovery card.
- * Returns the discovery record for the card UI.
- */
+/** Complete a discovery: mark it, pay rewards, log it, open the card. */
 export function completeDiscovery(state, anomaly) {
   anomaly.discovered = true;
   anomaly.progress = 1;
@@ -31,7 +27,6 @@ export function completeDiscovery(state, anomaly) {
     state.upgrades.push(milestone.id);
     addLog(state, milestone.text);
   }
-  // Lane openings are checked live (openLanes), but log the moment they open.
   if (count === CONFIG.lane2Need) addLog(state, 'Ember Lane open — the Ember Belt is within reach.');
   if (count === CONFIG.lane3Need) addLog(state, 'Veil Lane open — the Veiled Reach awaits.');
   sfxDiscovery();

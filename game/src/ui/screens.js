@@ -3,6 +3,7 @@
 import { UI, parchmentPanel, button } from './draw.js';
 import { CONFIG } from '../core/config.js';
 import { atlasCount } from '../progress/atlas.js';
+import { drawSurface } from '../survey/landing.js';
 
 function titleBlock(g, state) {
   const W = 1280, H = 720;
@@ -50,6 +51,11 @@ export function drawTitle(g, state) {
   }
 }
 
+/** Surface survey screen (Track C): delegates to survey/landing.js. */
+export function drawSurfaceScreen(g, state) {
+  drawSurface(g, state);
+}
+
 export function drawPause(g, state) {
   const W = 1280, H = 720;
   g.save();
@@ -79,15 +85,17 @@ export function drawGameOver(g, state) {
   g.textAlign = 'center';
   g.fillStyle = '#f2e6c9';
   g.font = 'bold 44px Georgia, serif';
-  g.fillText(state.endReason === 'destroyed' ? 'THE DRIFT CLAIMS ANOTHER' : 'ADRIFT', W / 2, 250);
+  const overTitle = state.endReason === 'destroyed' ? 'THE DRIFT CLAIMS ANOTHER'
+    : state.endReason === 'window-closed' ? 'THE WINDOW HAS CLOSED' : 'ADRIFT';
+  const overSub = state.endReason === 'destroyed'
+    ? 'Hull zero. The surveyor breaks apart among the stars it came to chart.'
+    : state.endReason === 'window-closed'
+      ? 'Sol 5 passed with the Atlas unfinished. The charter expired — but the Reach is still out there.'
+      : 'Fuel spent, hull holding. The rescue tug is already on its way — but the survey ends here.';
+  g.fillText(overTitle, W / 2, 250);
   g.font = 'italic 17px Georgia, serif';
   g.fillStyle = UI.gold;
-  g.fillText(
-    state.endReason === 'destroyed'
-      ? 'Hull zero. The surveyor breaks apart among the stars it came to chart.'
-      : 'Fuel spent, hull holding. The rescue tug is already on its way — but the survey ends here.',
-    W / 2, 288,
-  );
+  g.fillText(overSub, W / 2, 288);
   g.font = '15px Georgia, serif';
   g.fillStyle = UI.parchment;
   g.fillText(`Atlas ${atlasCount(state)}/${CONFIG.atlasTotal} discoveries · Sol ${state.clock.sol} · ${Math.floor(state.playSeconds / 60)} min flown`, W / 2, 330);

@@ -9,7 +9,8 @@ import { drawWorld } from './render/render.js';
 import { drawHud } from './ui/hud.js';
 import { drawStarMap } from './ui/starMap.js';
 import { drawDiscoveryCard, drawStationPanel } from './ui/cards.js';
-import { drawTitle, drawPause, drawGameOver, drawVictory } from './ui/screens.js';
+import { drawTitle, drawPause, drawGameOver, drawVictory, drawSurfaceScreen } from './ui/screens.js';
+import { drawMinimap } from './ui/minimap.js';
 import { stageShot } from './shots.js';
 import { autopilotTick } from './game/autopilot.js';
 import { initAudio, toggleMute } from './core/audio.js';
@@ -84,10 +85,15 @@ function render() {
     drawTitle(g, state);
     return;
   }
+  if (state.screen === 'surface') {
+    drawSurfaceScreen(g, state);
+    return;
+  }
   drawWorld(g, state);
   if (state.screen === 'playing' || state.screen === 'paused' ||
       state.screen === 'station' || state.screen === 'discovery') {
     drawHud(g, state);
+    drawMinimap(g, state);
   }
   if (state.screen === 'starmap') drawStarMap(g, state);
   if (state.screen === 'discovery') drawDiscoveryCard(g, state);

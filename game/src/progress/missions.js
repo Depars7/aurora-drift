@@ -1,22 +1,26 @@
-// Missions: the current objective, so the player always knows the next move.
 // Aurora Drift — progress/missions.js
 import { CONFIG } from '../core/config.js';
+import { solsLeft } from '../core/time.js';
 
-/** The current objective line for the HUD. */
 export function currentObjective(state) {
   const n = state.atlas.discovered.length;
+  const dl = state.deadline || { sol: 5 };
+  const left = solsLeft(state.clock, dl.sol);
   if (state.screen === 'victory') return 'Atlas complete — the Veiled Reach is charted.';
   if (n >= CONFIG.atlasTotal) {
     return state.systemIndex === 0
       ? 'Atlas complete — dock at Port Aurora to finish the survey.'
       : 'Atlas complete — jump home and dock at Port Aurora.';
   }
-  if (n < CONFIG.lane2Need) return `Survey anomalies: ${n}/${CONFIG.lane2Need} to open the Ember Lane.`;
-  if (n < CONFIG.lane3Need) return `Survey anomalies: ${n}/${CONFIG.lane3Need} to open the Veil Lane.`;
-  return `Complete the Atlas: ${n}/${CONFIG.atlasTotal} discoveries.`;
+  const steps = [[CONFIG.lane2Need, 'Ember Lane'], [4, 'Deep Scanner'], [CONFIG.lane3Need, 'Veil Lane'], [9, 'Sling Drive'], [CONFIG.atlasTotal, 'Atlas']];
+  const nx = steps.find(([t]) => n < t);
+  const next = `${nx[1]} at ${nx[0]}`;
+  const tail = left <= 1
+    ? ` · RETURN BY SOL ${dl.sol} — ${left.toFixed(1)} sols left!`
+    : ` · Return by Sol ${dl.sol}`;
+  return `Atlas ${Math.min(n, CONFIG.atlasTotal)}/${CONFIG.atlasTotal} · ${next}${tail}`;
 }
 
-/** Short checklist shown on the star map. */
 export function objectiveList(state) {
   const n = state.atlas.discovered.length;
   return [

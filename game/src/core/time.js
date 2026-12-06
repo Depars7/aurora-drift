@@ -30,3 +30,9 @@ export function clockLabel(clock) {
   const mm = String(Math.floor(clock.minute)).padStart(2, '0');
   return `SOL ${clock.sol} · ${hh}:${mm}`;
 }
+
+/** Sols left until the end of `deadlineSol` (fractional, from the clock). */
+export function solsLeft(clock, deadlineSol) {
+  const frac = (clock.hour * 60 + clock.minute) / 1440;
+  return Math.max(0, (deadlineSol - clock.sol) + (1 - frac));
+}

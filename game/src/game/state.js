@@ -1,4 +1,3 @@
-// Game state: creation, the per-frame step, screens, docking, jumps, win/lose.
 // Aurora Drift — game/state.js
 import { CONFIG } from '../core/config.js';
 import { makeGalaxy } from '../world/galaxy.js';
@@ -19,19 +18,19 @@ import { createParticles, spawnThrust, spawnBurst, spawnSparks, tickParticles } 
 import { nebulaBlobs } from '../render/nebula.js';
 import { inDockRange, slowEnough } from '../world/station.js';
 import { isStranded, rescue } from '../flight/fuel.js';
+import { enterSurface, exitSurface, collectSample, nearestPlanet, tickSurface, surfaceHit } from '../survey/landing.js';
+import { tickAurora } from '../world/aurora.js';
 import { saveGame, loadSave, clearSave, hasSave } from '../core/storage.js';
 import { steering } from '../core/input.js';
 import { ACTION } from '../core/input.js';
 import { sfxDock, sfxBuy, sfxClick, sfxJump, sfxVictory, thrustSound, initAudio } from '../core/audio.js';
 import { clamp, lerp } from '../core/vec.js';
 
-/** Create a fresh game. `opts.screen` starts at 'title' unless given. */
 export function createGame(seed = CONFIG.defaultSeed, opts = {}) {
-  // sanitize: any integer seed works (negative, zero, huge) — same galaxy for same seed
   seed = Number.isFinite(seed) ? Math.abs(Math.floor(seed)) % 1000000 : CONFIG.defaultSeed;
   const galaxy = makeGalaxy(seed);
   const ship = createShip(560, -140);
-  ship.invuln = 2; // spawn protection: never start inside a planet's disc
+  ship.invuln = 2;
   const state = {
     seed,
     galaxy,
@@ -43,6 +42,7 @@ export function createGame(seed = CONFIG.defaultSeed, opts = {}) {
     atlas: createAtlas(),
     journal: createJournal(),
     clock: createClock(),
+    deadline: { sol: 5 },
     scan: createScan(),
     camera: { x: ship.x, y: ship.y },
     particles: createParticles(),
@@ -52,6 +52,7 @@ export function createGame(seed = CONFIG.defaultSeed, opts = {}) {
     stats: { creditsEarned: 0, jumps: 0 },
     playSeconds: 0,
     screen: opts.screen || 'title',
+    surface: null,
     lastDiscovery: null,
     navTarget: null,
     nearStation: false,
@@ -68,12 +69,25 @@ export function createGame(seed = CONFIG.defaultSeed, opts = {}) {
     nebulaBlobs: nebulaBlobs(seed, 0),
     autosaveTimer: 0,
   };
+  // Nearest sys-0 anomaly: 220px beyond spawn.
+  let anchorName = 'Kestrel Prime';
+  {
+    const near = galaxy.systems[0].anomalies.filter((a) => !a.hidden)
+      .sort((a, b) => Math.hypot(a.x - ship.x, a.y - ship.y) - Math.hypot(b.x - ship.x, b.y - ship.y))[0];
+    const anchor = near && galaxy.systems[0].planets.find((p) => p.name === near.anchor);
+    if (anchor) {
+      anchorName = anchor.name;
+      const dx = ship.x - anchor.x, dy = ship.y - anchor.y, dl = Math.hypot(dx, dy) || 1;
+      near.x = ship.x + (dx / dl) * 220; near.y = ship.y + (dy / dl) * 220;
+      near.orbitR = Math.hypot(near.x - anchor.x, near.y - anchor.y);
+      near.angle = Math.atan2(near.y - anchor.y, near.x - anchor.x);
+    }
+  }
   addLog(state, 'Survey launched from Port Aurora. The Veiled Reach awaits.');
-  addLog(state, 'First task: scan the shimmer near Kestrel Prime.');
+  addLog(state, `First task: scan the shimmer near ${anchorName}.`);
   return state;
 }
 
-/** Rebuild state in place (restart / new galaxy), keeping input + canvas refs. */
 export function resetGame(state, seed = state.seed) {
   const input = state.input;
   const fresh = createGame(seed, { input, screen: 'playing' });
@@ -82,7 +96,6 @@ export function resetGame(state, seed = state.seed) {
   clearSave();
 }
 
-/** Apply a loaded save onto a fresh game of the same seed. */
 export function applySave(state, save) {
   const ship = state.ship;
   ship.x = save.ship.x; ship.y = save.ship.y;
@@ -109,7 +122,6 @@ export function applySave(state, save) {
   state.screen = 'playing';
 }
 
-/** One frame. `pressedKeys` is the set of one-shot keys this frame. */
 export function stepGame(state, dt, pressedKeys) {
   const input = state.input;
   state.uiButtons = [];
@@ -134,6 +146,22 @@ export function stepGame(state, dt, pressedKeys) {
       if (pressedKeys.has('m') || pressedKeys.has('escape')) { state.screen = 'playing'; sfxClick(); }
       break;
     }
+    case 'surface': {
+      tickSurface(state, dt);
+      if (pressedKeys.has('t')) { exitSurface(state); sfxClick(); }
+      else if (pressedKeys.has('1')) collectSample(state, 0);
+      else if (pressedKeys.has('2')) collectSample(state, 1);
+      else if (pressedKeys.has('3')) collectSample(state, 2);
+      else if (pressedKeys.has('r') && isStranded(state)) {
+        if (rescue(state)) {
+          addHours(state.clock, 6);
+          addLog(state, 'Emergency rescue — the tug towed us to the station. Half our credits are gone.');
+          pushToast(state, 'Rescued to the station — half your credits paid the tug.');
+          exitSurface(state, true);
+        }
+      }
+      break;
+    }
     case 'station': {
       tickSystem(state.system, dt * 0.5);
       if (pressedKeys.has('escape')) handleAction(state, 'undock');
@@ -155,10 +183,9 @@ export function stepGame(state, dt, pressedKeys) {
       if (pressedKeys.has('enter')) handleAction(state, 'restart');
       break;
     }
-    default: break; // title: handled by main.js Enter
+    default: break;
   }
 
-  // camera follows the ship while flying
   if (state.screen === 'playing') {
     state.camera.x = lerp(state.camera.x, state.ship.x, Math.min(1, CONFIG.cameraLerp * dt));
     state.camera.y = lerp(state.camera.y, state.ship.y, Math.min(1, CONFIG.cameraLerp * dt));
@@ -175,12 +202,15 @@ function stepPlaying(state, dt, pressedKeys) {
   tickClock(state.clock, dt);
   tickSystem(state.system, dt);
 
-  // --- one-shot keys ---
   if (pressedKeys.has('p') || pressedKeys.has('escape')) { state.screen = 'paused'; return; }
   if (pressedKeys.has('m')) { state.screen = 'starmap'; sfxClick(); return; }
   if (pressedKeys.has('enter') && state.tutorial && !state.tutorial.done) { advanceTutorial(state); }
   if (pressedKeys.has('u')) { /* mute handled in main.js */ }
   if (pressedKeys.has('e') && state.nearStation && slowEnough(ship)) { dock(state); return; }
+  if (pressedKeys.has('l')) {
+    const p = nearestPlanet(state);
+    if (p && enterSurface(state, p)) return;
+  }
   if (pressedKeys.has('r') && state.stranded) {
     if (rescue(state)) {
       addHours(state.clock, 6);
@@ -191,7 +221,6 @@ function stepPlaying(state, dt, pressedKeys) {
     return;
   }
 
-  // --- steering ---
   let flags;
   if (state._autoCmd) {
     const c = state._autoCmd;
@@ -211,7 +240,6 @@ function stepPlaying(state, dt, pressedKeys) {
     const d = Math.hypot(dx, dy);
     if (d < 80) { state.navTarget = null; }
     else if (!state._autoCmd && !cmd.thrust && !cmd.left && !cmd.right) {
-      // "set a course" actually flies there while the player holds nothing
       const nav = steerToward(ship, state.navTarget, dt);
       cmd.thrust = nav.thrust; cmd.left = nav.left; cmd.right = nav.right; cmd.brake = nav.brake;
     }
@@ -223,38 +251,34 @@ function stepPlaying(state, dt, pressedKeys) {
   spawnThrust(state, dt);
   thrustSound(cmd.thrust);
 
-  // --- scan ---
   if (input && (flags & ACTION.SCAN)) startPulse(state);
   const done = tickScan(state, dt);
   for (const a of done) {
     completeDiscovery(state, a);
     spawnBurst(state, a.x, a.y, '127,212,192', 46);
     state.stats.creditsEarned += a.reward.credits || 0;
-    saveGame(state); // checkpoint on every discovery
-    return; // discovery card takes over
+    saveGame(state);
+    return;
   }
 
-  // --- hazards ---
   const hits = checkAsteroids(state, dt);
   if (hits > 0) spawnSparks(state, ship.x, ship.y);
   const bodyHits = checkBodies(state, dt);
   if (bodyHits > 0) spawnSparks(state, ship.x, ship.y);
   checkRadiation(state, dt);
   checkFlare(state, dt);
+  tickAurora(state, dt);
 
-  // --- docking proximity / stranded ---
   const st = state.system.station;
   state.nearStation = st ? inDockRange(ship, st) : false;
   state.stranded = isStranded(state);
 
-  // --- fuel warnings ---
   if (ship.fuel < 20 && ship.fuel > 0 && !state._fuelWarned) {
     state._fuelWarned = true;
     pushToast(state, 'Fuel low — head for a station or open the star chart (M).');
   }
   if (ship.fuel > 30) state._fuelWarned = false;
 
-  // --- lose ---
   if (ship.hull <= 0) {
     ship.hull = 0;
     thrustSound(false);
@@ -264,7 +288,13 @@ function stepPlaying(state, dt, pressedKeys) {
     return;
   }
 
-  // --- autosave every 45s of play ---
+  if (!atlasComplete(state) && state.clock.sol > state.deadline.sol) {
+    state.screen = 'gameover';
+    state.endReason = 'window-closed';
+    addLog(state, 'The Sol 5 window closed with the Atlas unfinished.');
+    return;
+  }
+
   state.autosaveTimer += dt;
   if (state.autosaveTimer > 45) {
     state.autosaveTimer = 0;
@@ -272,7 +302,6 @@ function stepPlaying(state, dt, pressedKeys) {
   }
 }
 
-/** Dock at the nearby station (exported for the autopilot). */
 export function dock(state) {
   const st = state.system.station;
   if (!st) return;
@@ -290,7 +319,6 @@ export function dock(state) {
   state.screen = 'station';
 }
 
-/** Jump through a lane (from the star map). Returns true on success. */
 export function jumpLane(state, lane) {
   if (!lane.open || state.ship.fuel < lane.fuel) return false;
   state.ship.fuel -= lane.fuel;
@@ -301,11 +329,11 @@ export function jumpLane(state, lane) {
   state.ship.x = st ? st.x + 200 : 900;
   state.ship.y = st ? st.y + 120 : 300;
   state.ship.vx = 0; state.ship.vy = 0;
-  state.ship.invuln = 2; // emergence protection: never arrive inside a planet's disc
+  state.ship.invuln = 2;
   state.camera.x = state.ship.x; state.camera.y = state.ship.y;
   state.navTarget = null;
   state.stats.jumps++;
-  addHours(state.clock, 24);
+  addHours(state.clock, 2);
   addLog(state, `Jumped the ${lane.name} to ${state.system.name}.`);
   pushToast(state, `Arrived in ${state.system.name}.`);
   sfxJump();
@@ -314,7 +342,6 @@ export function jumpLane(state, lane) {
   return true;
 }
 
-/** Handle a clicked UI button action. */
 export function handleAction(state, action, data) {
   initAudio();
   switch (action) {
@@ -332,8 +359,6 @@ export function handleAction(state, action, data) {
           applySave(state, save);
           pushToast(state, 'Save loaded. Welcome back, Surveyor.');
         } catch (err) {
-          // a save that passed validation but still fails to apply is discarded
-          // rather than leaving the game in a half-loaded state
           console.error('applySave failed, save discarded', err);
           clearSave();
         }
@@ -379,6 +404,7 @@ export function handleAction(state, action, data) {
       sfxClick();
       break;
     case 'undock': state.screen = 'playing'; sfxClick(); break;
+    case 'take-off': exitSurface(state); sfxClick(); break;
     case 'refuel': {
       const got = buyFuel(state, state.ship.fuelMax - state.ship.fuel);
       if (got > 0) { pushToast(state, `Refuelled +${Math.floor(got)} fuel.`); sfxBuy(); }
@@ -405,7 +431,6 @@ export function handleAction(state, action, data) {
   }
 }
 
-/** Hit-test a click against this frame's buttons, then map hits. Returns true if handled. */
 export function handleClick(state, mx, my) {
   for (let i = state.uiButtons.length - 1; i >= 0; i--) {
     const b = state.uiButtons[i];
@@ -421,6 +446,10 @@ export function handleClick(state, mx, my) {
         return true;
       }
     }
+  }
+  if (state.screen === 'surface') {
+    const i = surfaceHit(state, mx, my);
+    if (i >= 0) { collectSample(state, i); return true; }
   }
   return false;
 }

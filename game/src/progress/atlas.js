@@ -1,4 +1,3 @@
-// The Atlas: every discovery, grouped by system, with relic count.
 // Aurora Drift — progress/atlas.js
 import { CONFIG } from '../core/config.js';
 
@@ -7,14 +6,14 @@ export function createAtlas() {
 }
 
 export function atlasCount(state) {
-  return state.atlas.discovered.length;
+  return Math.min(state.atlas.discovered.length, CONFIG.atlasTotal);
 }
 
 export function atlasProgress(state) {
   return Math.min(1, atlasCount(state) / CONFIG.atlasTotal);
 }
 
-/** All anomalies in the galaxy with their discovery state (for the Atlas panel). */
+/** All anomalies in the galaxy with their discovery state. */
 export function atlasEntries(state) {
   const out = [];
   for (const sys of state.galaxy.systems) {

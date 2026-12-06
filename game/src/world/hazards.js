@@ -3,11 +3,7 @@
 import { CONFIG } from '../core/config.js';
 import { sfxAlarm, sfxThud } from '../core/audio.js';
 
-/**
- * Check ship vs asteroids. On hit: hull damage, a bounce, a thud, and a short
- * invulnerability window so one rock cannot shred the ship in a second.
- * Returns the number of hits this tick.
- */
+// Asteroid hit: hull damage, a bounce, a thud, brief invulnerability.
 export function checkAsteroids(state, dt) {
   const ship = state.ship;
   if (ship.invuln > 0) { ship.invuln -= dt; return 0; }
@@ -18,7 +14,6 @@ export function checkAsteroids(state, dt) {
     const min = rock.radius + CONFIG.shipRadius;
     if (d < min && d > 0.01) {
       const nx = dx / d, ny = dy / d;
-      // bounce off, keep some speed
       const vn = ship.vx * nx + ship.vy * ny;
       if (vn < 0) {
         ship.vx -= 1.6 * vn * nx;
@@ -32,19 +27,13 @@ export function checkAsteroids(state, dt) {
       sfxThud();
       state.events.push({ type: 'hit', text: `Hull struck by an asteroid —${CONFIG.asteroidDamage} hull`, at: state.playSeconds });
       if (ship.hull <= 35) sfxAlarm();
-      break; // one hit per tick max
+      break;
     }
   }
   return hits;
 }
 
-/**
- * Planets and the star are solid: flying into one bounces the ship off with
- * hull damage (the star hurts most). Without this the ship could sit inside a
- * gas giant untouched, which reads as unfinished physics.
- * Uses the same invulnerability window as asteroids; checkAsteroids owns
- * decrementing it, so this only skips while it is active.
- */
+// Planets and the star are solid: bounce off with hull damage (star hurts most).
 export function checkBodies(state, dt) {
   const ship = state.ship;
   if (ship.invuln > 0) return 0;
@@ -76,7 +65,7 @@ export function checkBodies(state, dt) {
   return 0;
 }
 
-/** Radiation: hull drains inside a zone unless the Shield upgrade is owned. */
+// Radiation: hull drains inside a zone without the Shield.
 export function checkRadiation(state, dt) {
   if (state.upgrades.includes('shield')) return 0;
   const ship = state.ship;
@@ -92,15 +81,9 @@ export function checkRadiation(state, dt) {
   return 0;
 }
 
-/**
- * Solar flares: scheduled from the seed. A warning appears flareWarnSeconds
- * before the flare; during the flare, hull drains unless the ship is in a
- * station's shadow (within 260px of a station) or has the Shield.
- * Returns 'warn' | 'flare' | null.
- */
+// Flares run on a schedule: warning, then 8s of flare (shelter near a station or Shield).
 export function flareState(state) {
   const t = state.playSeconds;
-  // flares at fixed offsets per system, every ~150s
   const period = 150;
   const offset = 40 + state.systemIndex * 37;
   const phase = (t - offset) % period;
@@ -120,4 +103,23 @@ export function checkFlare(state, dt) {
   if (nearStation || state.upgrades.includes('shield')) return 0;
   ship.hull = Math.max(0, ship.hull - 1.5 * dt);
   return 1.5 * dt;
+}
+
+// Hazard feedback (end of drawWorld): radiation vignette, flare flash.
+export function drawHazardFx(g, state) {
+  if ((state.radiationWarn || 0) > 0) {
+    vignette(g, '150,80,255', 0.20 + 0.08 * Math.sin(state.playSeconds * 4));
+  }
+  if (state.flare === 'warn' || state.flare === 'flare') {
+    const on = state.flare === 'flare' ? 0.16 : 0.08 + 0.06 * Math.sin(state.playSeconds * 6);
+    vignette(g, '255,120,40', Math.max(0, on));
+  }
+}
+
+function vignette(g, rgb, a) {
+  const W = CONFIG.viewW, H = CONFIG.viewH;
+  const grad = g.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.74);
+  grad.addColorStop(0, `rgba(${rgb},0)`);
+  grad.addColorStop(1, `rgba(${rgb},${a.toFixed(3)})`);
+  g.fillStyle = grad; g.fillRect(0, 0, W, H);
 }
