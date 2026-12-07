@@ -1,6 +1,8 @@
 // Aurora Drift — ui/cards.js
 import { UI, parchmentPanel, button, bar } from './draw.js';
-import { UPGRADES, ownedUpgrades } from '../progress/upgrades.js';
+import { UPGRADES, ownedUpgrades, orePrice } from '../progress/upgrades.js';
+import { fuelMax, hullMax } from '../flight/ship.js';
+import { fuelRangePx } from '../flight/fuel.js';
 import { paintAnomalySprite } from '../render/planetPaint.js';
 import { CONFIG } from '../core/config.js';
 
@@ -20,12 +22,11 @@ import { CONFIG } from '../core/config.js';
   const sprite = paintAnomalySprite(a.type, a.seed);
   g.save();
   g.beginPath(); g.arc(cx, cy, 64, 0, Math.PI * 2); g.clip();
-  const glow = g.createRadialGradient(cx, cy, 6, cx, cy, 64);
-  glow.addColorStop(0, 'rgba(232,182,76,0.5)');
-  glow.addColorStop(0.6, 'rgba(20,36,46,0.9)');
-  glow.addColorStop(1, '#14242e');
-  g.fillStyle = glow; g.fillRect(cx - 64, cy - 64, 128, 128);
-  g.drawImage(sprite, cx - 64, cy - 64, 128, 128);
+  // flat dark ground, no gold wash: the sprite itself is the evidence, and
+  // a radial glow is what made every discovery read as a generic gold ball
+  g.fillStyle = '#14242e';
+  g.fillRect(cx - 64, cy - 64, 128, 128);
+  g.drawImage(sprite, cx - 112, cy - 112, 224, 224);
   g.restore();
   g.strokeStyle = UI.goldDim; g.lineWidth = 2;
   g.beginPath(); g.arc(cx, cy, 64, 0, Math.PI * 2); g.stroke();
@@ -62,7 +63,12 @@ import { CONFIG } from '../core/config.js';
   }
   g.font = '13px Georgia, serif';
   g.fillStyle = UI.inkSoft;
-  g.fillText(`Atlas ${Math.min(d.count, d.atlasTotal)} / ${d.atlasTotal} discoveries`, cx, py + 384);
+  // the discovery is evidence of progress: say what it unlocks next
+  const nextUp = [[4, 'Deep Scanner'], [9, 'Sling Drive']].find(([t]) => d.count < t);
+  const atlasLine = nextUp
+    ? `Atlas ${Math.min(d.count, d.atlasTotal)} / ${d.atlasTotal} — ${nextUp[0] - d.count} more to ${nextUp[1]}`
+    : `Atlas ${Math.min(d.count, d.atlasTotal)} / ${d.atlasTotal} discoveries`;
+  g.fillText(atlasLine, cx, py + 384);
 
   button(g, state, cx - 90, py + ph - 58, 180, 40, 'Continue  ⏎', { action: 'close-discovery' });
   g.restore();
@@ -123,6 +129,15 @@ export function drawStationPanel(g, state) {
   g.fillStyle = UI.ink;
   g.fillText('SHIP UPGRADES', px + 30, y);
   y += 8;
+  // what this upgrade does to YOUR ship, in numbers you can check
+  const effect = (u) => {
+    if (u.id === 'tank') return `(${fuelMax(state)} → ${fuelMax(state) + 40} max fuel)`;
+    if (u.id === 'hull') return `(${hullMax(state)} → ${hullMax(state) + 50} max hull)`;
+    if (u.id === 'engine') return `(${Math.round(fuelRangePx(state))}u → ${Math.round(fuelRangePx(state) * 1.15)}u range)`;
+    if (u.id === 'cargo') return `(${orePrice(state)}⬡ → 6⬡ per ore)`;
+    if (u.id === 'shield') return `(flares & radiation: harmful → immune)`;
+    return '';
+  };
   for (const u of UPGRADES) {
     const owned = state.upgrades.includes(u.id);
     y += 44;
@@ -131,7 +146,7 @@ export function drawStationPanel(g, state) {
     g.fillText(`${owned ? '✓ ' : ''}${u.name}`, px + 30, y);
     g.font = '13px Georgia, serif';
     g.fillStyle = UI.inkSoft;
-    g.fillText(u.desc, px + 30, y + 17);
+    g.fillText(`${u.desc} ${effect(u)}`, px + 30, y + 17);
     button(g, state, px + pw - 150, y - 12, 120, 30, owned ? 'Owned' : `${u.cost} ⬡`,
       { disabled: owned || res.credits < u.cost, action: 'buy', data: { id: u.id } });
   }

@@ -63,6 +63,7 @@ export function stageShot(s, shot) {
   s.tutorial.done = true; s.screen = 'playing';
 
   if (shot === 'cover') {
+    s.cover = true; // poster masthead on the cover shot only
     fastForward(s, 26);
     seedDiscoveries(s, 2);
     const p = biggestPlanet(s), sh = s.ship;
@@ -91,8 +92,10 @@ export function stageShot(s, shot) {
     if (st) { st.x = sh.x + 380; st.y = sh.y - 250; }
     const b = [...s.system.anomalies].find((x) => !x.discovered && !x.hidden && !x.progress) || s.system.anomalies.find((x) => x.hidden);
     if (b) { b.hidden = false; b.x = sh.x - 140; b.y = sh.y + 150; b.progress = 0.4; }
-    const spots = [[-260, -150], [250, -90], [-190, 170], [290, 150]];
-    [...s.system.asteroids].slice(0, 4).forEach((r, i) => { r.x = sh.x + spots[i][0]; r.y = sh.y + spots[i][1]; r.radius = 24 + (i % 3) * 3; });
+    // fill the thin bottom-right quadrant inside the ring, and put two big
+    // rocks close to the ship so the cover shows the danger, not just the calm
+    const spots = [[-260, -150], [250, -90], [-190, 170], [290, 150], [150, 260], [210, 190]];
+    [...s.system.asteroids].slice(0, 6).forEach((r, i) => { r.x = sh.x + spots[i][0]; r.y = sh.y + spots[i][1]; r.radius = i < 4 ? 24 + (i % 3) * 3 : 30 + (i - 4) * 6; });
     pushToast(s, 'Fuel low — Port Aurora is in range.', 30);
     s.camera.x = sh.x;
     s.camera.y = sh.y;

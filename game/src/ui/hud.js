@@ -1,6 +1,6 @@
 // The HUD.
 // Aurora Drift — ui/hud.js
-import { UI, glassPanel, bar } from './draw.js';
+import { UI, glassPanel, bar, rrect } from './draw.js';
 import { clockLabel } from '../core/time.js';
 import { currentObjective } from '../progress/missions.js';
 import { recentLog } from '../survey/journal.js';
@@ -64,6 +64,21 @@ export function drawHud(g, state) {
   g.fillStyle = UI.parchment;
   g.textAlign = 'center';
   g.fillText(obj, W / 2, H - 24);
+
+  if (state.cover) {
+    // cover shot only: the game title as a poster masthead, centred in the
+    // calm band between the two HUD panels — the name sells the fantasy
+    g.textAlign = 'center';
+    g.font = 'bold 26px Georgia, serif';
+    const title = 'A U R O R A   D R I F T';
+    const tw = g.measureText(title).width + 56;
+    glassPanel(g, (W - tw) / 2, 14, tw, 58);
+    g.fillStyle = UI.gold;
+    g.fillText(title, W / 2, 40);
+    g.font = 'italic 12px Georgia, serif';
+    g.fillStyle = UI.parchment;
+    g.fillText('Chart the Ember Belt — come home by Sol 5', W / 2, 60);
+  }
 
   const entries = recentLog(state, 3);
   if (entries.length) {
@@ -146,6 +161,10 @@ export function drawHud(g, state) {
   state.toasts.forEach((t, i) => {
     g.globalAlpha = Math.min(1, t.t);
     g.font = '13px Georgia, serif';
+    const tw = g.measureText(t.text).width + 24;
+    g.fillStyle = 'rgba(6,12,18,0.72)';
+    rrect(g, W / 2 - tw / 2, 176 + i * 20, tw, 20, 6);
+    g.fill();
     g.fillStyle = UI.teal;
     g.fillText(t.text, W / 2, 190 + i * 20);
   });

@@ -68,14 +68,14 @@ export function button(g, state, x, y, w, h, label, opts = {}) {
     state.input.mouse.y >= y && state.input.mouse.y <= y + h;
   const disabled = !!opts.disabled;
   g.save();
-  g.fillStyle = disabled ? 'rgba(120,108,84,0.85)' : hover ? '#f6e7bd' : UI.parchment;
+  g.fillStyle = disabled ? 'rgba(58,48,34,0.92)' : hover ? '#f6e7bd' : UI.parchment;
   rrect(g, x, y, w, h, 7);
   g.fill();
-  g.strokeStyle = disabled ? '#a89468' : UI.goldDim;
+  g.strokeStyle = disabled ? '#8a7a55' : UI.goldDim;
   g.lineWidth = 1.5;
   rrect(g, x + 0.5, y + 0.5, w - 1, h - 1, 7);
   g.stroke();
-  g.fillStyle = disabled ? '#2a2118' : UI.ink;
+  g.fillStyle = disabled ? UI.parchment : UI.ink;
   g.font = `bold ${opts.fontSize || 15}px Georgia, serif`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';

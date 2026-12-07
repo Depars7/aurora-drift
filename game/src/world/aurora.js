@@ -18,17 +18,21 @@ export function drawAurora(g, state) {
     const cx = 210 + c * 430 + Math.sin(t * 0.1 + c * 2.2) * 46;
     const w = 150 + c * 36, top = 8 + c * 14, bot = 250 + c * 40;
     const grad = g.createLinearGradient(0, top, 0, bot);
-    [[0, '45,212,191', 0.5], [0.55, '150,90,255', 0.85], [1, '120,255,170', 1]].forEach(([o, col, m]) => grad.addColorStop(o, `rgba(${col},${base * m})`));
+    // feathered top and bottom: the curtain dissolves instead of ending
+    // in a hard band, and teal leads — violet is only a mid accent
+    [[0, '45,212,191', 0], [0.2, '45,212,191', 0.55], [0.6, '150,90,255', 0.7], [1, '120,255,170', 0]].forEach(([o, col, m]) => grad.addColorStop(o, `rgba(${col},${base * m})`));
     g.fillStyle = grad;
     g.beginPath();
-    for (let x = cx - w; x <= cx + w; x += 24) {
-      const y = top + Math.sin(x * 0.02 + t * 0.7 + c * 1.7) * 14;
-      if (x === cx - w) g.moveTo(x, y); else g.lineTo(x, y);
+    // top edge narrower than the bottom: the sides slant out instead of
+    // cutting vertical, so the curtain reads as sky, not a pasted flag
+    for (let x = cx - w * 0.82; x <= cx + w * 0.82; x += 24) {
+      const y = top + Math.sin(x * 0.02 + t * 0.7 + c * 1.7) * 20 + Math.sin(x * 0.043 + t * 0.9 + c) * 7;
+      if (x === cx - w * 0.82) g.moveTo(x, y); else g.lineTo(x, y);
     }
-    for (let x = cx + w; x >= cx - w; x -= 24) g.lineTo(x, bot + Math.sin(x * 0.016 + t * 0.5 + c * 2.3) * 22);
+    for (let x = cx + w; x >= cx - w; x -= 24) g.lineTo(x, bot + Math.sin(x * 0.016 + t * 0.5 + c * 2.3) * 32 + Math.sin(x * 0.031 + t * 0.8 + c * 1.3) * 9);
     g.closePath();
-    g.strokeStyle = `rgba(140,255,200,${base * 0.9})`;
-    g.lineWidth = 2;
+    g.strokeStyle = `rgba(140,255,200,${base * 0.35})`;
+    g.lineWidth = 1.5;
     g.fill();
     g.stroke();
   }

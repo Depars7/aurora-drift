@@ -1,7 +1,7 @@
 // The world renderer (no HUD — hud.js draws that).
 // Aurora Drift — render/render.js
 import { CONFIG } from '../core/config.js';
-import { UI } from '../ui/draw.js';
+import { UI, rrect } from '../ui/draw.js';
 import { paintPlanet } from './planetPaint.js';
 import { starfieldFor } from './starfield.js';
 import { drawNebula } from './nebula.js';
@@ -107,10 +107,14 @@ export function drawWorld(g, state) {
       g.strokeStyle = 'rgba(127,212,192,0.9)';
       g.lineWidth = 3;
       g.beginPath(); g.arc(s.x, s.y, 20, -Math.PI / 2, -Math.PI / 2 + a.progress * Math.PI * 2); g.stroke();
+      // the scan target is already named by the SCANNING header; name every
+      // other half-scanned shimmer so a lone % never floats unexplained
+      const target = state.system.anomalies.find((x) => !x.discovered && x.progress > 0);
+      const pct = `${Math.floor(a.progress * 100)}%`;
       g.font = 'bold 11px Georgia, serif';
       g.textAlign = 'center';
       g.fillStyle = '#7fd4c0';
-      g.fillText(`${Math.floor(a.progress * 100)}%`, s.x, s.y - 28);
+      g.fillText(a === target ? pct : `${a.label} · ${pct}`, s.x, s.y - 28);
     }
   }
 
@@ -142,8 +146,12 @@ export function drawWorld(g, state) {
       drawStation(g, s.x, s.y, st, state.playSeconds);
       g.font = 'bold 12px Georgia, serif';
       g.textAlign = 'center';
-      g.fillStyle = 'rgba(242,230,201,0.9)';
-      g.fillText(st.name, s.x, s.y + 62);
+      const nw = g.measureText(st.name).width + 16;
+      g.fillStyle = 'rgba(6,12,18,0.7)';
+      rrect(g, s.x - nw / 2, s.y + 50, nw, 20, 6);
+      g.fill();
+      g.fillStyle = 'rgba(242,230,201,0.95)';
+      g.fillText(st.name, s.x, s.y + 64);
     }
   }
 

@@ -17,19 +17,30 @@ function toWorld(mx, my) {
   return { x: (mx - CX) / SCALE, y: (my - CY) / SCALE };
 }
 
+let pillRects = []; // label pills placed this frame, for de-collision
+
 function labelPill(g, text, x, y, align = 'left') {
   const w = g.measureText(text).width + 10, h = 20;
+  let yy = y;
+  for (let tries = 0; tries < 4; tries++) {
+    const left = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
+    const clash = pillRects.some((r) => left < r.x + r.w + 4 && left + w > r.x - 4 && yy - 14 < r.y + r.h + 4 && yy - 14 + h > r.y - 4);
+    if (!clash) break;
+    yy += 22;
+  }
   const left = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
+  pillRects.push({ x: left, y: yy - 14, w, h });
   g.fillStyle = 'rgba(6,12,18,0.82)';
-  rrect(g, left, y - 14, w, h, 6);
+  rrect(g, left, yy - 14, w, h, 6);
   g.fill();
   g.fillStyle = '#f2e6c9';
   g.textAlign = align;
-  g.fillText(text, x, y);
+  g.fillText(text, x, yy);
 }
 
 export function drawStarMap(g, state) {
   const W = 1280, H = 720;
+  pillRects = [];
   g.save();
   g.fillStyle = '#060c12';
   g.fillRect(0, 0, W, H);
@@ -60,7 +71,7 @@ export function drawStarMap(g, state) {
   g.setLineDash([]);
   g.font = '12px Georgia, serif';
   g.textAlign = 'left';
-  labelPill(g, 'fuel range', shipM.x + rangePx * SCALE * 0.7, shipM.y - rangePx * SCALE * 0.7);
+  labelPill(g, 'fuel range', shipM.x + rangePx * SCALE * 0.62, shipM.y - rangePx * SCALE * 0.62);
 
   g.fillStyle = state.system.star.core;
   g.beginPath(); g.arc(c.x, c.y, 16, 0, Math.PI * 2); g.fill();
@@ -80,7 +91,10 @@ export function drawStarMap(g, state) {
     g.lineWidth = 1;
     g.beginPath(); g.arc(m.x, m.y, radius + 1.5, 0, Math.PI * 2); g.stroke();
     g.font = '12px Georgia, serif';
-    labelPill(g, p.name, m.x, i % 2 === 0 ? m.y + radius + 16 : m.y - radius - 4, 'center');
+    // label outward from the star, so neighbours on different orbits never
+    // stack their names on each other; the pill pass above catches the rest
+    const ang = Math.atan2(p.y, p.x);
+    labelPill(g, p.name, m.x + Math.cos(ang) * (radius + 18), m.y + Math.sin(ang) * (radius + 18), 'center');
     state.mapHits.push({ x: m.x, y: m.y, r: 16, action: 'nav', data: { x: p.x, y: p.y, label: p.name } });
   }
 
